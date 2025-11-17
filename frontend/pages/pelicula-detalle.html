@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Detalle Película - Cine IFTS12</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="../css/styles.css">
+    <style>
+        .horario-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            text-decoration: line-through;
+        }
+        .sala-btn {
+            margin: 5px;
+            padding: 10px 15px;
+            border: 2px solid #666;
+            background-color: #222;
+            color: #fff;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .sala-btn:hover {
+            border-color: #dc3545;
+            background-color: #333;
+        }
+        .sala-btn.selected {
+            background-color: #dc3545;
+            border-color: #dc3545;
+        }
+    </style>
+</head>
+<body>
+    <!-- NAVBAR -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container">
+            <a class="navbar-brand" href="../index.html">
+                <i class="fas fa-film"></i> Cine IFTS12
+            </a>
+        </div>
+    </nav>
+
+    <!-- DETALLE PELÍCULA -->
+    <div class="container mt-5 mb-5" id="detalle-container">
+        <!-- Se carga con JavaScript -->
+    </div>
+
+    <!-- FOOTER -->
+    <footer class="bg-dark text-white text-center py-4">
+        <p>&copy; 2025 Cine IFTS12. Todos los derechos reservados.</p>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="../js/auth.js"></script>
+    <script>
+        const API_URL = window.location.hostname === 'localhost' 
+        ? 'http://localhost:5000' 
+        : 'https://cine-ifts12-api.onrender.com';
+        let peliculaActual = null;
+        let fechaSeleccionada = null;
+        let horarioSeleccionado = null;
+        let salaSeleccionada = null;
+
+        async function cargarDetalles() {
+            const peliculaId = localStorage.getItem('pelicula_id_actual');
+            
+            try {
+                const response = await fetch(`${API_URL}/api/peliculas/${peliculaId}`);
+                const pelicula = await response.json();
+                peliculaActual = pelicula;
+                mostrarDetalles(pelicula);
+            } catch (error) {
+                console.error('Error:', error);
+            }
+        }
+
+        function mostrarDetalles(pelicula) {
+            const container = document.getElementById('detalle-container');
+            
+            container.innerHTML = `
+                <div class="row">
+                    <div class="col-md-4">
+                        <img src="../${pelicula.imagen}" class="img-fluid rounded" style="max-height: 500px; object-fit: cover;">
+                        ${pelicula.reestreno ? '<span class="reestreno-badge mt-3 d-inline-block">RE-ESTRENO</span>' : ''}
+                    </div>
+                    <div class="col-md-8">
+                        <h1 class="text-danger">${pelicula.titulo}</h1>
+                        <div class="mb-3">
+                            <p><strong>Año:</strong> ${pelicula.año}</p>
+                            <p><strong>Duración:</strong> ${pelicula.duracion}</p>
+                            <p><strong>Género:</strong> ${pelicula.genero}</p>
+                            <p><strong>Rating:</strong> <span class="badge bg-warning">⭐ ${pelicula.rating}</span></p>
+                        </div>
+                        
+                        <hr>
+                        
+                        <h4>Sinopsis</h4>
+                        <p>${pelicula.sinopsis}</p>
+                        
+                        <hr>
+                        
+                        <h4>Selecciona una fecha</h4>
+                        <div class="mb-4">
+                            <input type="date" id="fecha-input" class="form-control" style="max-width: 300px;">
+                            <div id="fecha-seleccionada" class="alert alert-info mt-3" style="display: none;">
+                                Fecha seleccionada: <strong id="fecha-texto"></strong>
+                            </div>
+                        </div>
+                        
+                        <h4>Selecciona una sala</h4>
+                        <div class="mb-4" id="salas-container">
+                            ${Array.from({length: 10}, (_, i) => `
+                                <button class="sala-btn" onclick="seleccionarSala(${i + 1}, this)">
+                                    Sala ${i + 1}
+                                </button>
+                            `).join('')}
+                        </div>
+                        
+                        <div id="sala-seleccionada" class="alert alert-info mt-3" style="display: none;">
+                            Sala seleccionada: <strong id="sala-texto"></strong>
+                        </div>
+                        
+                        <h4>Selecciona un horario</h4>
+                        <div class="horarios-container">
+                            ${pelicula.horarios.map(horario => `
+                                <button class="horario-btn" onclick="seleccionarHorario('${horario}', this)">
+                                    ${horario}
+                                </button>
+                            `).join('')}
+                        </div>
+                        
+                        <div id="horario-seleccionado" class="alert alert-info mt-3" style="display: none;">
+                            Horario seleccionado: <strong id="horario-texto"></strong>
+                        </div>
+                        
+                        <button class="btn btn-success btn-lg mt-4" onclick="continuarCheckout()" id="btn-continuar" disabled>
+                            <i class="fas fa-arrow-right"></i> Continuar al checkout
+                        </button>
+                        <a href="../index.html" class="btn btn-secondary btn-lg mt-4">
+                            <i class="fas fa-arrow-left"></i> Volver
+                        </a>
+                    </div>
+                </div>
+            `;
+            
+            // Configurar fecha mínima como hoy
+            const inputFecha = document.getElementById('fecha-input');
+            const hoy = new Date().toISOString().split('T')[0];
+            inputFecha.min = hoy;
+            
+            // Escuchar cambios en la fecha
+            inputFecha.addEventListener('change', function(e) {
+                seleccionarFecha(this.value);
+            });
+            
+            // Bloquear horarios pasados si es hoy
+            actualizarHorariosDisponibles();
+        }
+
+        function seleccionarFecha(fecha) {
+            fechaSeleccionada = fecha;
+            
+            // Mostrar confirmación
+            const fechaObj = new Date(fecha + 'T00:00:00');
+            const opciones = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+            const fechaFormato = fechaObj.toLocaleDateString('es-ES', opciones);
+            
+            document.getElementById('fecha-seleccionada').style.display = 'block';
+            document.getElementById('fecha-texto').textContent = fechaFormato;
+            
+            // Actualizar horarios disponibles según la fecha
+            actualizarHorariosDisponibles();
+            
+            verificarSeleccion();
+        }
+
+        function seleccionarSala(numero, elemento) {
+            // Remover clase selected de todos
+            document.querySelectorAll('.sala-btn').forEach(btn => {
+                btn.classList.remove('selected');
+            });
+            
+            // Agregar clase selected al botón clickeado
+            elemento.classList.add('selected');
+            
+            // Guardar sala
+            salaSeleccionada = numero;
+            
+            // Mostrar confirmación
+            document.getElementById('sala-seleccionada').style.display = 'block';
+            document.getElementById('sala-texto').textContent = `Sala ${numero}`;
+            
+            verificarSeleccion();
+        }
+
+        function seleccionarHorario(horario, elemento) {
+            // Si el botón está deshabilitado, no hacer nada
+            if (elemento.disabled) {
+                return;
+            }
+            
+            // Remover clase selected de todos
+            document.querySelectorAll('.horario-btn').forEach(btn => {
+                btn.classList.remove('selected');
+            });
+            
+            // Agregar clase selected al botón clickeado
+            elemento.classList.add('selected');
+            
+            // Guardar horario
+            horarioSeleccionado = horario;
+            localStorage.setItem('horario_seleccionado', horario);
+            
+            // Mostrar confirmación
+            document.getElementById('horario-seleccionado').style.display = 'block';
+            document.getElementById('horario-texto').textContent = horario;
+            
+            verificarSeleccion();
+        }
+
+        function actualizarHorariosDisponibles() {
+            const hoy = new Date().toISOString().split('T')[0];
+            const ahora = new Date();
+            const horaActual = ahora.getHours() + ':' + String(ahora.getMinutes()).padStart(2, '0');
+            
+            document.querySelectorAll('.horario-btn').forEach(btn => {
+                const horario = btn.textContent.trim();
+                
+                // Si la fecha es hoy, bloquear horarios pasados
+                if (fechaSeleccionada === hoy) {
+                    if (horario < horaActual) {
+                        btn.disabled = true;
+                    } else {
+                        btn.disabled = false;
+                    }
+                } else {
+                    // Si es otra fecha, habilitar todos
+                    btn.disabled = false;
+                }
+            });
+        }
+
+        function verificarSeleccion() {
+            // Habilitar botón solo si están seleccionados fecha, sala Y horario
+            if (fechaSeleccionada && salaSeleccionada && horarioSeleccionado) {
+                document.getElementById('btn-continuar').disabled = false;
+            } else {
+                document.getElementById('btn-continuar').disabled = true;
+            }
+        }
+
+        function continuarCheckout() {
+            const usuario = checkLogin();
+            
+            if (!usuario) {
+                alert('Debes iniciar sesión para reservar');
+                window.location.href = 'login.html';
+                return;
+            }
+            
+            localStorage.setItem('pelicula_id_reserva', peliculaActual.id);
+            localStorage.setItem('fecha_reserva', fechaSeleccionada);
+            localStorage.setItem('sala_reserva', salaSeleccionada);
+            window.location.href = 'checkout.html';
+        }
+
+        document.addEventListener('DOMContentLoaded', cargarDetalles);
+    </script>
+</body>
+</html>
